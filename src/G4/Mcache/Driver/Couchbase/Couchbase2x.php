@@ -39,33 +39,51 @@ class Couchbase2x implements CouchbaseInterface
      */
     private $bucket;
 
-    private $persistent;
-
+    /**
+     * @var int
+     */
     private $timeout;
 
     /**
-     * @param array $servers
+     * @var bool
+     */
+    private $tcpKeepalive;
+
+    /**
+     * @var bool
+     */
+    private $dnssrv;
+
+    /**
+     * @param array  $servers
      * @param string $user
      * @param string $pass
      * @param string $bucket
-     * @param bool $persistent
-     * @param int $timeout
+     * @param int    $timeout
+     * @param bool   $tcpKeepalive
+     * @param bool   $dnssrv
      */
-    public function __construct($servers, $user, $pass, $bucket, $persistent, $timeout)
+    public function __construct($servers, $user, $pass, $bucket, $timeout, $tcpKeepalive = true, $dnssrv = false)
     {
-        $this->servers      = $servers;
-        $this->user         = $user;
-        $this->pass         = $pass;
-        $this->bucket       = $bucket;
-        $this->persistent   = $persistent;
-        $this->timeout      = $timeout;
+        $this->servers       = $servers;
+        $this->user          = $user;
+        $this->pass          = $pass;
+        $this->bucket        = $bucket;
+        $this->timeout       = $timeout;
+        $this->tcpKeepalive  = $tcpKeepalive;
+        $this->dnssrv        = $dnssrv;
     }
 
 
     public function delete($key)
     {
+        $client = $this->clientFactory();
+        if (!$client instanceof \CouchbaseBucket) {
+            return false;
+        }
+
         try {
-            $metaDoc = $this->clientFactory()->remove($key);
+            $metaDoc = $client->remove($key);
         } catch (\CouchbaseException $exception) {
             $metaDoc = false;
         }
@@ -76,8 +94,13 @@ class Couchbase2x implements CouchbaseInterface
 
     public function get($key)
     {
+        $client = $this->clientFactory();
+        if (!$client instanceof \CouchbaseBucket) {
+            return false;
+        }
+
         try {
-            $metaDoc = $this->clientFactory()->get($key);
+            $metaDoc = $client->get($key);
         } catch (\CouchbaseException $exception) {
             $metaDoc = false;
         }
@@ -94,8 +117,13 @@ class Couchbase2x implements CouchbaseInterface
 
     public function replace($key, $value, $expiration)
     {
+        $client = $this->clientFactory();
+        if (!$client instanceof \CouchbaseBucket) {
+            return false;
+        }
+
         try {
-            $metaDoc = $this->clientFactory()->replace($key, serialize($value), ['expiry' => $expiration]);
+            $metaDoc = $client->replace($key, serialize($value), ['expiry' => $expiration]);
         } catch (\CouchbaseException $exception) {
             $metaDoc = false;
         }
@@ -106,8 +134,13 @@ class Couchbase2x implements CouchbaseInterface
 
     public function set($key, $value, $expiration)
     {
+        $client = $this->clientFactory();
+        if (!$client instanceof \CouchbaseBucket) {
+            return false;
+        }
+
         try {
-            $metaDoc = $this->clientFactory()->upsert($key, serialize($value), ['expiry' => $expiration]);
+            $metaDoc = $client->upsert($key, serialize($value), ['expiry' => $expiration]);
         } catch (\CouchbaseException $exception) {
             $metaDoc = false;
         }
@@ -130,29 +163,27 @@ class Couchbase2x implements CouchbaseInterface
      */
     private function connect()
     {
-        // randomize servers
-        $servers = $this->servers;
-        shuffle($servers);
+        $connectionString = sprintf(
+            'couchbase://%s?operation_timeout=%f&dnssrv=%s&tcp_keepalive=%s',
+            implode(',', array_map(function ($server) {
+                return preg_replace('/:\d+$/', '', $server);
+            }, $this->servers)),
+            $this->timeout / 1000000,
+            $this->dnssrv ? 'on' : 'off',
+            $this->tcpKeepalive ? 'true' : 'false'
+        );
 
-        foreach ($servers as $server) {
-            try {
-                $this->clientCluster = new \CouchbaseCluster($server);
+        try {
+            $this->clientCluster = new \CouchbaseCluster($connectionString);
 
-                if ($this->user && $this->pass) {
-                    $this->clientCluster->authenticateAs($this->user, $this->pass);
-                }
-
-                $this->clientBucket = $this->clientCluster->openBucket($this->bucket);
-                $this->clientBucket->operationTimeout = $this->timeout;
-                break;
-            } catch (\Exception $e) {
-                trigger_error(
-                    __METHOD__ . ' : ' . $server . ' does not answer "' . $e->getMessage() . '" (' . $e->getCode(
-                    ) . '), trying another one ...', E_USER_WARNING
-                );
-                continue;
+            if ($this->user && $this->pass) {
+                $this->clientCluster->authenticateAs($this->user, $this->pass);
             }
+
+            $this->clientBucket = $this->clientCluster->openBucket($this->bucket);
+        } catch (\Exception $e) {
+            $this->clientCluster = null;
+            $this->clientBucket = null;
         }
     }
-
 }

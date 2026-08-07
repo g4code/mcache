@@ -32,6 +32,10 @@ class Couchbase extends DriverAbstract
 
     private $timeout;
 
+    private $tcpKeepalive;
+
+    private $dnssrv;
+
     /**
      * @param string $host
      * @param int $port
@@ -58,10 +62,12 @@ class Couchbase extends DriverAbstract
             $this->servers[] = $server;
         }
         $this->bucket       = $options['bucket'];
-        $this->user         = isset($options['user'])       ? $options['user']              : '';
-        $this->pass         = isset($options['pass'])       ? $options['pass']              : '';
-        $this->persistent   = isset($options['persistent']) ? (bool) $options['persistent'] : false;
-        $this->timeout      = isset($options['timeout'])    ? (int) $options['timeout']     : self::DEFAULT_TIMEOUT_VALUE;
+        $this->user         = isset($options['user'])         ? $options['user']              : '';
+        $this->pass         = isset($options['pass'])         ? $options['pass']              : '';
+        $this->persistent   = isset($options['persistent'])   ? (bool) $options['persistent'] : false;
+        $this->timeout      = isset($options['timeout'])      ? (int) $options['timeout']     : self::DEFAULT_TIMEOUT_VALUE;
+        $this->tcpKeepalive = isset($options['tcp_keepalive']) ? (bool) $options['tcp_keepalive'] : true;
+        $this->dnssrv       = isset($options['dnssrv'])       ? (bool) $options['dnssrv']     : false;
 
         return $this;
     }
@@ -109,8 +115,9 @@ class Couchbase extends DriverAbstract
                 $this->user,
                 $this->pass,
                 $this->bucket,
-                $this->persistent,
-                $this->timeout
+                $this->timeout,
+                $this->tcpKeepalive,
+                $this->dnssrv
             );
         } else {
             throw new \Exception('Couchbase client missing!', 601);
