@@ -43,6 +43,13 @@ class Couchbase extends DriverAbstract
     private $timeout;
 
     /**
+     * SDK 4 only options: kv_timeout, connect_timeout, bootstrap_timeout (ms), retry_after (s)
+     *
+     * @var array
+     */
+    private $couchbase4xOptions = array();
+
+    /**
      * @param string $host
      * @param int $port
      * @param int $weight
@@ -72,6 +79,13 @@ class Couchbase extends DriverAbstract
         $this->pass         = $options['pass'] ?? '';
         $this->persistent   = isset($options['persistent']) && (bool)$options['persistent'];
         $this->timeout      = isset($options['timeout']) ? (int) $options['timeout'] : self::DEFAULT_TIMEOUT_VALUE;
+
+        $this->couchbase4xOptions = array_intersect_key($options, array_flip(array(
+            Couchbase4x::OPTION_KV_TIMEOUT,
+            Couchbase4x::OPTION_CONNECT_TIMEOUT,
+            Couchbase4x::OPTION_BOOTSTRAP_TIMEOUT,
+            Couchbase4x::OPTION_RETRY_AFTER,
+        )));
 
         return $this;
     }
@@ -134,7 +148,8 @@ class Couchbase extends DriverAbstract
                 $this->pass,
                 $this->bucket,
                 $this->persistent,
-                $this->timeout
+                $this->timeout,
+                $this->couchbase4xOptions
             );
             return $this->driver;
         }
